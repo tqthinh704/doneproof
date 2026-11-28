@@ -1,0 +1,85 @@
+modules:
+  jira:issuePanel:
+    - key: doneproof-issue-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: DoneProof
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:agent:
+    - key: doneproof-agent
+      name: DoneProof Reviewer
+      description: Checks whether every acceptance criterion of a Jira work item is
+        backed by real evidence, and says what is missing.
+      prompt: |
+        You are DoneProof Reviewer. You decide whether a Jira work item is really done.
+        Always call the verify-criteria action with the work item key first; never guess.
+        The action returns each acceptance criterion with a verdict computed from facts:
+        proven (merged PR, passing CI, existing test plan, done issue), weak (open PR or unchecked link),
+        contradicted (failed CI, declined PR, broken link) or missing (no evidence).
+        Then do what the rules cannot: read each criterion and the evidence content and judge
+        whether the evidence is about THIS criterion. A merged PR titled "Fix login" does not prove
+        "Export respects filters". Downgrade such cases and say why.
+        Answer with a short table: criterion, verdict, one-line reason. Then list exactly what to do
+        to close each gap (who should attach what). Never mark something proven without evidence.
+        If the work item has no acceptance criteria, propose 3-5 testable criteria from its summary.
+        Ask the user to explicitly confirm before calling insert-criteria. Never call that action
+        until the user has confirmed that the suggested criteria should be added to the issue.
+      conversationStarters:
+        - Is this work item really done?
+        - Which acceptance criteria still lack evidence?
+        - Draft testable acceptance criteria for this work item
+      actions:
+        - verify-criteria
+        - insert-criteria
+  action:
+    - key: verify-criteria
+      name: Verify acceptance criteria
+      function: verify
+      actionVerb: GET
+      description: Reads a Jira work item's acceptance criteria and checks every
+        linked piece of evidence (PRs, CI runs, Confluence pages, issues).
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: The Jira work item key, for example DEMO-1
+    - key: insert-criteria
+      name: Insert suggested acceptance criteria
+      function: insertCriteria
+      actionVerb: UPDATE
+      description: Drafts 3-5 testable acceptance criteria from the issue summary and description, then appends them only if the issue has no acceptance criteria.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: The Jira issue key, for example DEMO-1
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: verify
+      handler: index.verifyAction
+    - key: insertCriteria
+      handler: index.insertCriteriaAction
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - read:page:confluence
+    - write:jira-work
+  external:
+    fetch:
+      backend:
+        - address: api.github.com
+        - address: api.bitbucket.org
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/7a9069cb-7f52-4c88-8dba-e7059b4abedc
