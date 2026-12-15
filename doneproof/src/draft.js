@@ -37,10 +37,13 @@ function clean(value) {
 
 function sourceSentences(summary, description) {
   return `${summary || ''}\n${description || ''}`
-    .split(/\r?\n|(?<=[.!?])\s+/)
+    .split(/\r?\n|(?<=[.!?])\s+|(?<=[。！？])/u)
     .map(clean)
-    .filter((s) => s.length >= 4);
+    .filter(Boolean);
 }
+
+// Preserve complete Unicode characters when shortening a subject for display.
+const clipTopic = (text, length) => text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
 
 function toCriterion(sentence, action) {
   const match = sentence.match(action.pattern);
@@ -49,7 +52,7 @@ function toCriterion(sentence, action) {
   // Use the phrase around the matched action to keep the criterion specific,
   // while avoiding presenting an unverified feature as already implemented.
   const subject = clean(sentence.slice(match.index + match[0].length)) || clean(sentence.slice(0, match.index)) || 'the requested item';
-  const boundedSubject = subject.slice(0, 100).replace(/^(?:to|for|of|the)\s+/i, '') || 'the requested item';
+  const boundedSubject = clipTopic(subject, 100).replace(/^(?:to|for|of|the)\s+/i, '') || 'the requested item';
   const normalizedSubject = boundedSubject.charAt(0).toLowerCase() + boundedSubject.slice(1);
   return `Given ${normalizedSubject}, when the user chooses to ${action.verb}, then ${action.result}.`;
 }
@@ -75,8 +78,8 @@ export function draftCriteriaMarkdown(summary = '', description = '') {
     if (criteria.length === 5) break;
   }
 
-  const topic = clean(summary) || clean(description).slice(0, 80) || 'the requested change';
-  const safeTopic = topic.slice(0, 100).replace(/[.!?]+$/, '');
+  const topic = clean(summary) || clipTopic(clean(description), 80) || 'the requested change';
+  const safeTopic = clipTopic(topic, 100).replace(/[.!?。！？]+$/, '') || 'the requested change';
   const fallbacks = [
     `Given ${safeTopic}, when the primary workflow is completed with valid input, then the requested result is visible and can be verified.`,
     `Given ${safeTopic}, when required input is missing or invalid, then the workflow provides a clear validation result and does not save incomplete data.`,

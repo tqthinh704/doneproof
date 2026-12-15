@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Text, Stack, Inline, Lozenge, Link, Button, SectionMessage, Spinner } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import ForgeReconciler, { Text, Stack, Inline, Lozenge, Link, Button, Heading, SectionMessage, Spinner } from '@forge/react';
+import { invoke, rovo } from '@forge/bridge';
 
-const STATUS = { PROVEN: ['success', 'Done is proven'], UNPROVEN: ['moved', 'Not proven yet'], NO_CRITERIA: ['default', 'No acceptance criteria'] };
+const STATUS = {
+  PROVEN: ['success', 'Positive evidence for all criteria'],
+  UNPROVEN: ['moved', 'Not proven yet'],
+  PARTIAL: ['moved', 'Partial review'],
+  NO_CRITERIA: ['default', 'No acceptance criteria'],
+};
 const VERDICT = {
   proven: ['success', 'Proven'],
   weak: ['moved', 'Weak'],
@@ -10,9 +15,8 @@ const VERDICT = {
   missing: ['removed', 'No evidence'],
 };
 const HINT = {
-  weak: 'Evidence exists but is not conclusive yet (open PR or unchecked link). Merge it or add a passing CI run.',
-  contradicted: 'The linked evidence says the opposite (failed run, declined PR or broken link).',
-  missing: (id) => `Comment "AC-${id}" with a link to the merged PR, passing CI run or test plan page.`,
+  weak: 'Check access or attach a result that demonstrates this criterion.',
+  contradicted: 'Resolve the negative result and attach the current check.',
 };
 
 const App = () => {
@@ -21,41 +25,104 @@ const App = () => {
   const [confirmInsert, setConfirmInsert] = useState(false);
   const [insertMessage, setInsertMessage] = useState(null);
   const [inserting, setInserting] = useState(false);
-  const load = () => { setData(null); setError(null); return invoke('check').then(setData).catch((e) => setError(String(e?.message || e))); };
+  const [rovoError, setRovoError] = useState(null);
+  const load = async () => {
+    setData(null);
+    setError(null);
+    setRovoError(null);
+    setConfirmInsert(false);
+    try {
+      const result = await invoke('check');
+      if (STATUS[result.status]) setData(result);
+      else setError(result.message || 'DoneProof received an unexpected response. Try checking again.');
+    } catch {
+      setError('DoneProof could not load. Check your Jira access, then re-check.');
+    }
+  };
+  const openReviewer = async () => {
+    setRovoError(null);
+    try {
+      if (!await rovo.isEnabled()) {
+        setRovoError('Rovo is unavailable on this site. You can still review the evidence in Jira.');
+        return;
+      }
+      await rovo.open({
+        type: 'forge', agentName: 'DoneProof Reviewer', agentKey: 'doneproof-agent',
+        prompt: `Review ${data.key} and cite the evidence for each acceptance criterion.`,
+      });
+    } catch {
+      setRovoError(`Open Ask Rovo and select DoneProof Reviewer to review ${data.key}.`);
+    }
+  };
   const insertSuggestedCriteria = async () => {
     setInserting(true);
     setInsertMessage(null);
     try {
-      const result = await invoke('insertCriteria');
+      const result = await invoke('insertCriteria', { draftVersion: data.draftVersion });
       setInsertMessage(result.message);
+      if (result.status === 'error') return;
       setConfirmInsert(false);
       await load();
-    } catch (e) {
-      setInsertMessage(String(e?.message || e));
+    } catch {
+      setInsertMessage('DoneProof could not confirm the update. Re-check the issue before trying again.');
     } finally {
       setInserting(false);
     }
   };
-  useEffect(load, []);
+  useEffect(() => { void load(); }, []);
 
-  if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
-  if (!data) return <Spinner label="Checking evidence" />;
+  if (error) return (
+    <Stack space="space.100">
+      <SectionMessage appearance="error" title="Evidence review unavailable"><Text>{error}</Text></SectionMessage>
+      {insertMessage && <Text>{insertMessage}</Text>}
+      <Button appearance="subtle" onClick={load}>Try again</Button>
+    </Stack>
+  );
+  if (!data) return (
+    <Inline alignBlock="center" space="space.100">
+      <Spinner label="Checking acceptance criteria and evidence" />
+      <Text>Checking acceptance criteria and evidence…</Text>
+    </Inline>
+  );
   const [tone, label] = STATUS[data.status];
   return (
     <Stack space="space.150">
       <Inline space="space.100" alignBlock="center">
         <Lozenge appearance={tone} isBold>{label}</Lozenge>
-        {data.total > 0 && <Text>{data.total - data.missing.length} of {data.total} criteria proven</Text>}
-        <Button appearance="subtle" onClick={load}>Re-check</Button>
+        {data.total > 0 && <Text>{data.results.length - data.missing.length} of {data.total} criteria with positive provider signals</Text>}
+        <Button appearance="subtle" isDisabled={inserting} onClick={() => { setInsertMessage(null); void load(); }}>Re-check</Button>
       </Inline>
+      {insertMessage && <Text>{insertMessage}</Text>}
+      {rovoError && <SectionMessage appearance="warning"><Text>{rovoError}</Text></SectionMessage>}
+      {data.status === 'PARTIAL' && (
+        <SectionMessage appearance="warning" title="Some evidence could not be reviewed">
+          <Stack space="space.050">
+            {data.commentWarning && <Text>{data.commentWarning}</Text>}
+            {data.legacyWarning && <Text>{data.legacyWarning}</Text>}
+            {data.results.some((row) => row.ambiguousId) && <Text>Some criteria share a tag. Give each criterion distinct text before adding evidence.</Text>}
+            {data.omittedCriteria > 0 && <Text>{data.omittedCriteria} criteria exceed the panel review limit.</Text>}
+            {data.inspectionLimited && <Text>Some links exceed the provider lookup limit.</Text>}
+            {data.lookupIncomplete && <Text>Some sources could not be verified. See the linked item details below.</Text>}
+            {data.results.some((row) => row.omittedEvidence > 0) && <Text>Some evidence links exceed the display limit.</Text>}
+          </Stack>
+        </SectionMessage>
+      )}
+      {data.total > 0 && (
+        <Stack space="space.050">
+          <Text>Provider signals show what each linked item reports. Ask Rovo whether it covers the criterion.</Text>
+          <Text>To attach evidence, copy the criterion tag below and put it before the evidence URL on the same line in a comment.</Text>
+          <Inline><Button appearance="primary" onClick={openReviewer}>Review with Rovo</Button></Inline>
+        </Stack>
+      )}
       {data.status === 'NO_CRITERIA' && (
         <Stack space="space.100">
-          <Text>Add testable bullets under an "Acceptance criteria" heading. For example: “Given a filtered invoice list, when the user exports CSV, then the file contains only matching invoices.”</Text>
-          {!confirmInsert && <Button appearance="primary" onClick={() => setConfirmInsert(true)}>Insert suggested criteria</Button>}
+          <Text>Add an Acceptance criteria heading followed by testable bullets, numbered items, scenarios, or a table.</Text>
+          {!confirmInsert && <Button appearance="primary" onClick={() => setConfirmInsert(true)}>Preview suggested criteria</Button>}
           {confirmInsert && (
             <SectionMessage appearance="warning">
               <Stack space="space.100">
-                <Text>DoneProof will append 3–5 suggested criteria to this issue description. Review them after insertion and edit anything that does not match the intended behavior.</Text>
+                <Text>Review the suggestions before appending them to this issue description.</Text>
+                {data.draft.split('\n').slice(1).map((line) => <Text key={line}>{line}</Text>)}
                 <Inline space="space.100">
                   <Button appearance="primary" isDisabled={inserting} onClick={insertSuggestedCriteria}>{inserting ? 'Inserting…' : 'Confirm and insert'}</Button>
                   <Button appearance="subtle" isDisabled={inserting} onClick={() => setConfirmInsert(false)}>Cancel</Button>
@@ -63,22 +130,24 @@ const App = () => {
               </Stack>
             </SectionMessage>
           )}
-          {insertMessage && <Text>{insertMessage}</Text>}
         </Stack>
       )}
-      {data.results.map((r) => {
+      {data.results.map((r, index) => {
         const [vt, vl] = VERDICT[r.verdict];
-        const hint = typeof HINT[r.verdict] === 'function' ? HINT[r.verdict](r.id) : HINT[r.verdict];
+        const hint = HINT[r.verdict];
         return (
-          <Stack key={r.id} space="space.050">
+          <Stack key={r.ambiguousId ? `${r.id}-${index}` : r.id} space="space.050">
             <Inline space="space.100" alignBlock="center">
-              <Lozenge appearance={vt}>AC-{r.id} · {vl}</Lozenge>
-              <Text>{r.text}</Text>
+              <Heading size="small">{r.id}</Heading>
+              <Lozenge appearance={vt}>{vl}</Lozenge>
             </Inline>
-            {r.evidence.map((e, i) => (
-              <Text key={i}>↳ <Link href={e.link} openNewTab>{e.summary}</Link> · {e.author}</Text>
+            <Text>{r.text}</Text>
+            <Text>{r.reason}</Text>
+            {r.evidence.map((e) => (
+              <Text key={e.link}><Link href={e.link} openNewTab>{e.summary}</Link>{e.author && ` · ${e.author}`}</Text>
             ))}
-            {hint && <Text>↳ {hint}</Text>}
+            {r.omittedEvidence > 0 && <Text>{r.omittedEvidence} additional links in the issue comments.</Text>}
+            {hint && <Text>{hint}</Text>}
           </Stack>
         );
       })}

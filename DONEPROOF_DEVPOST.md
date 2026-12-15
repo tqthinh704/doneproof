@@ -1,3 +1,5 @@
+> **Archived draft.** This pre-submission write-up contains outdated references to Bitbucket Pipelines and the Marketplace bonus. [Read the submitted Devpost story](https://devpost.com/software/doneproof-ktrs9e).
+
 # DoneProof — Devpost submission draft
 
 **Track:** Apps for Software Teams  

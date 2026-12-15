@@ -1,27 +1,28 @@
 # DoneProof
 
-DoneProof is a Jira Cloud issue panel and Rovo agent for checking whether acceptance criteria have supporting evidence. The panel reports each numbered criterion as **proven**, **weak**, **contradicted**, or **missing**, based on facts it can inspect. **DoneProof Reviewer** then uses the returned evidence details to judge whether that evidence is relevant to the criterion. A provider status is a signal for a reviewer, not an automatic acceptance decision.
+DoneProof brings evidence review into the Jira issue. Copy a criterion's stable tag from the panel and put it before a supported evidence URL on the same line in a comment. **Proven** means a linked provider reported a positive result, such as a merged pull request. Open the citation to check whether it covers the criterion.
 
-When an issue has no criteria, DoneProof can draft three to five deterministic suggestions from its summary and description. The panel requires an explicit confirmation click before appending them. The Rovo agent is instructed to request confirmation before invoking its insert action; the resolver also rereads the description and refuses to insert if criteria now exist.
+[Watch the 2:40 live Jira demo][demo] | [Install DoneProof for Jira Cloud (production)][install] | [Follow the judge walkthrough](TESTING.md)
 
-## Install for testing
+## Try the production app
 
-You need Node.js, npm, the Atlassian Forge CLI, a Forge developer account, and a Jira Cloud test site where your account can install apps. From this directory:
+A Jira Cloud site admin opens the production link, selects a test site for Jira and approves the requested permissions. Open a Jira issue, select **DoneProof**, and use **Re-check** after adding evidence. The walkthrough uses two issues on the same site and includes a public CI check.
 
-```sh
-npm install
-forge login
-forge deploy --non-interactive --environment development
-forge install --non-interactive --site https://YOUR-SITE.atlassian.net --product Jira --environment development
-```
+On an issue without acceptance criteria, the panel previews three to five rule-based suggestions using its summary and description. **Confirm and insert** appends them as native Jira description content. The resolver reads the issue again, checks that criteria are still absent, and rejects a stale draft. The write requires permission to edit the issue.
 
-Replace `YOUR-SITE` with your Jira site's actual tenant name. Approve the requested scopes during installation. To pick up a later scope or permission change, deploy again and reinstall/upgrade the app. In Jira, open an issue and select the DoneProof issue panel; the Rovo agent is available in sites with Rovo enabled. Do not use these commands against a production site unless you intend to install there.
+The manifest declares **DoneProof Reviewer** with a read action and a versioned insert action. Its prompt instructs the agent to assess the relevance of returned evidence and ask for confirmation before invoking the insert action. Trying this path requires Rovo Chat. The video shows the Jira panel and the panel's confirmed insertion. The demonstration site does not expose Rovo Chat.
+
+## Attach evidence
+
+Add a recognized heading such as **Acceptance criteria** to the issue description, followed by bullets, a numbered list, Given/When/Then scenarios, or a table. Copy the stable tag from the panel. Tags use `AC-` followed by eight hexadecimal digits. Reordering and whitespace-only edits preserve tags. After changing the wording, copy the current tag and reattach any evidence that still applies.
+
+The panel displays provider results and warnings for incomplete reviews. Use stable tags for new comments. Older positional tags are accepted only when the app can verify from Jira history that the comment is newer than any description edit.
 
 ## Permissions and network access
 
 | Permission | Purpose |
 | --- | --- |
-| `read:jira-work` | Read issue descriptions and summaries, issue comments (including comment author display names returned in those records), and linked Jira issue summaries/statuses. |
+| `read:jira-work` | Read issue descriptions and summaries, issue comments (including comment author display names), linked Jira issue summaries/statuses, and issue history when verifying legacy positional tags. |
 | `write:jira-work` | Append suggested acceptance criteria to an issue description after explicit confirmation and a fresh check that criteria are still absent. |
 | `read:page:confluence` | Read a linked Confluence page's title and body when checking evidence, subject to the current user's access. |
 
@@ -29,16 +30,19 @@ The app uses `asUser()` for Jira and Confluence requests, so the user's product 
 
 ## Data handling
 
-DoneProof processes issue text, comments, evidence metadata, and linked Confluence content in Forge resolver memory while handling a request. It has no separate app server, database, analytics, or telemetry service. GitHub and Bitbucket requests are limited to the specific public links supplied as evidence. Jira and Confluence data remain within Atlassian requests; suggested criteria that a user confirms are stored as ordinary issue description content in that Jira site. See the [privacy policy](../doneproof-site/PRIVACY.md) for the full policy.
+DoneProof processes issue text, comments, issue history for legacy tags, evidence metadata, and linked Confluence content in Forge resolver memory while handling a request. It has no separate app server, database, analytics, or telemetry service. GitHub and Bitbucket requests are limited to the specific public links supplied as evidence. Jira and Confluence data remain within Atlassian requests; suggested criteria that a user confirms are stored as ordinary issue description content in that Jira site. See the [privacy policy](../doneproof-site/PRIVACY.md) for the full policy.
 
 ## Limits
 
-- Repository and CI inspection supports **public GitHub and Bitbucket** links only. Private repositories need authentication that this app does not provide.
-- Public unauthenticated provider APIs enforce rate limits and can return incomplete or unavailable results. A failed lookup is not proof that work is absent.
-- Confluence pages and Jira issues are read only when available to the current user. Evidence verdicts reflect inspected signals; teams make the final acceptance decision.
+- Provider checks support public GitHub PRs, commits and Actions runs, and public Bitbucket PRs. The app uses unauthenticated APIs for these checks, so private repository links cannot be inspected.
+- Public provider APIs can rate-limit or deny lookups. The panel marks these lookups Weak and can report a partial review.
+- Confluence pages and Jira issues are read on the installation site using the current user's access. Evidence verdicts reflect provider signals, and teams make the final acceptance decision.
 - Criteria drafting uses deterministic heuristics, so suggestions need human review.
-- This is a Forge-hosted Jira Cloud app and Rovo agent; it is not an offline local model or a standalone local application.
+- The panel runs on Forge in Jira Cloud. The agent uses Atlassian Rovo.
 
 ## License
 
-The package metadata declares MIT (`package.json`), but this repository does not contain a project-wide license file. Check the repository owner's licensing terms before redistribution. Third-party package licenses remain with their respective authors; Atlassian Forge and Rovo are hosted services governed by Atlassian's terms. No paid model/API is used by DoneProof's criteria drafting or evidence inspection.
+The app package declares MIT in `package.json`. Third-party packages carry their own licenses. Atlassian Forge and Rovo are governed by Atlassian's terms. The drafting and provider-inspection code uses rules and the listed provider APIs.
+
+[demo]: https://youtu.be/8Bcf1XhX8BA
+[install]: https://developer.atlassian.com/console/install/7a9069cb-7f52-4c88-8dba-e7059b4abedc?signature=AYABeLnTzVlIyrHjflcUlFrA0EUAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBuxoO7GuTx2kNTr9n%2BD3DPQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDBgE6ogitg%2FpxQq2lQIBEIA7rk0OsWt73%2B6wYjve24qlEM6EnCHQ7eaDvEm2D1MFRZe9GppjolYaNNH6HAlM9j0eOrJkLJiEzi%2B6ZPEAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgE8oXUkQBxpOsN16UJHnMARAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwqVWsP1zH8wc%2BHnEAgEQgDvEEh0%2BofOqq8xZ1t%2BtL0V%2BVdUPQo5KMXjB702VhBjyk90fqIzwoIqFPGqeIzICzeudIiQ8EdoNRQ7fjwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAY64LobvcmSomRpHjDIwWiQAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyfn8kXESewRVZlkqYCARCAO0H7JRhPI4%2Fx3DSXgqQJYxBOPvl9QLplKElIHIYcewwwVPNw9MP%2BoHBgbUe%2B4VuOLeBXbjq3afJ%2BELgkAgAAAAAMAAAQAAAAAAAAAAAAAAAAABgUH1tZQdQ3AZE2zo6sUln%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADI5BvVAaHBq0D1F4LzG5FgA%2FDQweESdZkwKoCS40vi5BZKGyIF6tcllDg%2B52%2BBwOXuGw1ta2VhQssXgAz9mJkwBwQE%3D&product=jira

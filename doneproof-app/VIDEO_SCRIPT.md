@@ -1,7 +1,8 @@
 # DoneProof — Codegeist 2026 Demo Video Plan (2:40)
 
-**Entry:** DoneProof (Atlassian Codegeist 2026 — Track: *Apps for Software Teams*; Bonus tracks: *Best Agents (Rovo)*, *Best Marketplace App*)  
-**Target runtime:** `2:40` (within the `<= 2:50` limit)  
+**Entry** · DoneProof, *Apps for Software Teams* and *Best Agents (Rovo)*
+
+**Target runtime** · `2:40`
 **Source grounding:** `DONEPROOF_DEVPOST.md`, `doneproof-app/README.md`, `doneproof-app/manifest.yml`
 
 ---
@@ -49,7 +50,7 @@
 ### Scene 4 — `1:15–1:45` | Rovo Agent `DoneProof Reviewer`: `verify-criteria`
 - **What is on screen:** Jira's Rovo Chat side panel open next to `DEMO-1` with the **DoneProof Reviewer** agent selected. Its three conversation starters appear (*“Is this work item really done?”*, *“Which acceptance criteria still lack evidence?”*, *“Draft testable acceptance criteria for this work item”*). After triggering a review, **DoneProof Reviewer** invokes the `verify-criteria` action (*Verify acceptance criteria*, `GET`), reads the returned evidence titles/content, outputs a short table (`criterion`, `verdict`, `one-line reason`), downgrades `AC-5` because a merged `"Fix login"` PR does not prove `"Export respects filters"`, and lists exactly who should attach what to close each gap.
 - **Exact clicks:**
-  1. Click the Rovo chat button in Jira and select **DoneProof Reviewer**.
+  1. Click **Review with Rovo** in the panel to open **DoneProof Reviewer** with the issue key.
   2. Click the conversation starter **Is this work item really done?**
   3. Wait for the `verify-criteria` action call to complete and scroll down the agent response to show the verdict table, the `AC-5` relevance downgrade, and the gap-closure checklist.
 - **Caption (10 words):** DoneProof Reviewer runs verify-criteria and flags irrelevant merged pull requests.
@@ -58,10 +59,10 @@
 ---
 
 ### Scene 5 — `1:45–2:10` | Rovo Agent & Panel: Confirmation-Gated `insert-criteria`
-- **What is on screen:** Navigate to `DEMO-2` (`Export filtered analytics report to CSV`), an issue whose description has no acceptance criteria. First, briefly show the **DoneProof** panel on `DEMO-2` displaying the expected Given/When/Then format and the **Insert suggested criteria** option (noting 3–5 deterministic suggestions drafted from the summary and description, with no LLM or paid API). Then use **DoneProof Reviewer** in Rovo Chat: it proposes 3–5 testable criteria and asks for explicit confirmation before calling `insert-criteria` (*Insert suggested acceptance criteria*, `UPDATE`). After the user confirms, `insert-criteria` appends an **Acceptance criteria** heading and bullet list in native Atlassian Document Format (ADF). Refreshing `DEMO-2` shows the new ADF criteria in the description; re-checking confirms the resolver refuses to overwrite existing criteria.
+- **What is on screen:** Open `DEMO-2` (`Export filtered analytics report to CSV`) and show **Preview suggested criteria** in DoneProof. In Rovo Chat, show the same draft and the confirmation request. After confirmation, refresh the Jira description to show the native **Acceptance criteria** heading and bullets. Re-check to show one criteria block.
 - **Exact clicks:**
   1. Click **Projects** / issue search (or open a pre-opened tab) to navigate to `DEMO-2`.
-  2. Open the **DoneProof** panel on `DEMO-2` to show the empty-criteria state and the **Insert suggested criteria** control.
+  2. Open the **DoneProof** panel on `DEMO-2` to show the empty-criteria state and the **Preview suggested criteria** control.
   3. In Rovo Chat with **DoneProof Reviewer**, click the conversation starter **Draft testable acceptance criteria for this work item**.
   4. Review the proposed 3–5 criteria and the agent's confirmation request; type `Yes, please insert these acceptance criteria.` and press **Enter**.
   5. Wait for `insert-criteria` to complete, then click the browser **Reload** button (or Jira issue refresh) to show the appended **Acceptance criteria** heading and bullet list in `DEMO-2`'s description.

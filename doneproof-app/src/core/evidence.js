@@ -2,6 +2,8 @@
 const NUM = /^\d+$/;
 const SHA = /^[0-9a-f]{7,64}$/i;
 const JIRA_KEY = /^[A-Z][A-Z0-9_]*-\d+$/i;
+const REPOSITORY_SEGMENT = /^[a-z0-9_.-]+$/i;
+const isRepositorySegment = (value) => REPOSITORY_SEGMENT.test(value || '') && value !== '.' && value !== '..';
 
 function segments(url) {
   return url.pathname.split('/').filter(Boolean).map((s) => {
@@ -11,7 +13,7 @@ function segments(url) {
 
 function github(s) {
   const [owner, repo, type, a, b] = s;
-  if (!owner || !repo) return null;
+  if (!isRepositorySegment(owner) || !isRepositorySegment(repo)) return null;
   if (type === 'pull' && NUM.test(a || '')) return { kind: 'pr', provider: 'github', owner, repo, number: Number(a) };
   if (type === 'commit' && SHA.test(a || '')) return { kind: 'commit', provider: 'github', owner, repo, sha: a.toLowerCase() };
   if (type === 'actions' && a === 'runs' && NUM.test(b || '')) return { kind: 'ci', provider: 'github', owner, repo, runId: Number(b) };
@@ -20,7 +22,7 @@ function github(s) {
 
 function bitbucket(s) {
   const [workspace, repo, type, a, b] = s;
-  if (!workspace || !repo) return null;
+  if (!isRepositorySegment(workspace) || !isRepositorySegment(repo)) return null;
   if (type === 'pull-requests' && NUM.test(a || '')) return { kind: 'pr', provider: 'bitbucket', workspace, repo, number: Number(a) };
   if (type === 'pipelines' && a === 'results' && NUM.test(b || '')) return { kind: 'ci', provider: 'bitbucket', workspace, repo, buildNumber: Number(b) };
   return null;
@@ -48,7 +50,7 @@ export function classifyEvidence(input) {
   if (typeof input !== 'string') return null;
   let url;
   try { url = new URL(input.trim()); } catch { return null; }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return null;
   const host = url.hostname.toLowerCase();
   const bare = host.replace(/^www\./, '');
   const s = segments(url);
@@ -57,5 +59,5 @@ export function classifyEvidence(input) {
   else if (bare === 'bitbucket.org') hit = bitbucket(s);
   else if (bare === 'gitlab.com') hit = gitlab(s);
   else if (host.endsWith('.atlassian.net')) hit = atlassian(host, s);
-  return hit || { kind: 'link', provider: 'other', host };
+  return (!url.port && hit) || { kind: 'link', provider: 'other', host };
 }

@@ -33,5 +33,5 @@ test('ADF comment with smart link proves a criterion', () => {
   const comment = { type: 'doc', content: [{ type: 'paragraph', content: [
     { type: 'text', text: 'AC-1 done ' }, { type: 'inlineCard', attrs: { url: 'https://bitbucket.org/x/pull-requests/7' } } ] }] };
   const r = evaluate(adfToText(doc), [{ author: 'a', body: adfToText(comment) }]);
-  assert.deepEqual(r.missing, [2]);
+  assert.deepEqual(r.missing, [r.results[1].id]);
 });

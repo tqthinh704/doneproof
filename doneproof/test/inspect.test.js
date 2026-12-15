@@ -19,7 +19,19 @@ test('merged PR is strong, open PR weak, failed CI bad', async () => {
   assert.equal((await inspectEvidence('https://github.com/a/b/pull/2', fetchers)).strength, 'weak');
   assert.equal((await inspectEvidence('https://github.com/a/b/actions/runs/9', fetchers)).strength, 'bad');
   assert.equal((await inspectEvidence('https://github.com/a/b/pull/404', fetchers)).state, 'unreachable');
-  assert.equal((await inspectEvidence('https://x.atlassian.net/wiki/spaces/E/pages/5', fetchers)).strength, 'strong');
+  const page = await inspectEvidence('https://x.atlassian.net/wiki/spaces/E/pages/5', fetchers);
+  assert.equal(page.strength, 'weak');
+  assert.match(page.detail, /50k rows/);
+});
+
+test('an unresolved failure takes priority over a passing signal and cites the failing item', async () => {
+  const failing = 'https://github.com/a/b/actions/runs/9';
+  const r = evaluate('Acceptance criteria\n- Export', [{ body: `AC-1 https://github.com/a/b/pull/1 ${failing}` }]);
+  const out = await inspectResults(r.results, fetchers);
+  assert.equal(out.results[0].verdict, 'contradicted');
+  assert.match(out.results[0].reason, /conflicts/);
+  assert.equal(out.results[0].citation.link, failing);
+  assert.match(out.results[0].citation.summary, /run 9: failure/);
 });
 
 test('verdicts per criterion', async () => {
@@ -28,5 +40,5 @@ test('verdicts per criterion', async () => {
   const out = await inspectResults(r.results, fetchers);
   assert.deepEqual(out.results.map((x) => x.verdict), ['proven', 'weak', 'contradicted', 'missing']);
   assert.equal(out.status, 'UNPROVEN');
-  assert.deepEqual(out.missing, [2, 3, 4]);
+  assert.deepEqual(out.missing, r.results.slice(1).map(({ id }) => id));
 });

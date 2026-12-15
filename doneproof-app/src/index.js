@@ -1,1 +1,1 @@
-export { handler, verifyAction, insertCriteriaAction } from './resolvers';
+export { handler, verifyAction, insertCriteriaAction } from './resolvers/index.js';
